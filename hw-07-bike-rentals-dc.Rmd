@@ -1,5 +1,6 @@
 ---
 title: "HW 07 - Bike rentals in DC"
+author: "Riley Martindale"
 output: 
   tufte::tufte_html:
     css: ../hw.css
@@ -23,7 +24,7 @@ knitr::opts_chunk$set(
 )
 ```
 
-```{r photo, fig.margin = TRUE, echo = FALSE, fig.width = 3, fig.cap = "Photo by Viktor Kern on Unsplash", eval = TRUE}
+```{r photo, fig.margin = TRUE, echo = FALSE, fig.width = 3, fig.cap = "Photo by Viktor Kern on Unsplash", eval = FALSE}
 knitr::include_graphics("img/viktor-kern-UdGEXZtlx-E-unsplash.jpg")
 ```
 
@@ -61,6 +62,8 @@ You can load them by running the following in your Console:
 ```{r load-packages, message = FALSE, eval = TRUE}
 library(tidyverse)
 library(dsbox)
+library(parsnip)
+library(broom)
 ```
 
 ## Data
@@ -79,18 +82,62 @@ The original data sources are <http://capitalbikeshare.com/system-data> and <htt
 
 1.  Recode the `season` variable to be a factor with meaningful level names as outlined in the codebook, with spring as the baseline level.
 
+```{r season, eval = TRUE}
+bikeshare_day <- dcbikeshare %>%
+  mutate(season = factor(season, levels = c(1, 2, 3, 4), 
+                         labels = c("spring", "summer", "fall", "winter")))
+```
+
 2.  Recode the binary variables `holiday` and `workingday` to be factors with levels no (0) and yes (1), with no as the baseline level.
+
+```{r day, eval = TRUE}
+bikeshare_day <- bikeshare_day %>%
+  mutate(holiday = factor(holiday, levels = c(0, 1), labels = c("no", "yes"))) %>%
+  mutate(workingday = factor(workingday, levels = c(0, 1), labels = c("no", "yes")))
+
+```
 
 3.  Recode the `yr` variable to be a factor with levels 2011 and 2012, with 2011 as the baseline level.
 
+```{r year, eval = TRUE}
+bikeshare_day <- bikeshare_day %>%
+  mutate(yr = factor(yr, levels = c(2011, 2012), labels("0", "1")))
+```
+
 4.  Recode the `weathersit` variable as 1 - clear, 2 - mist, 3 - light precipitation, and 4 - heavy precipitation, with clear as the baseline.
+
+```{r weathersit, eval = TRUE}
+bikeshare_day <- bikeshare_day %>%
+  mutate(weathersit = factor(weathersit, levels = c(1, 2, 3, 4), 
+                         labels = c("clear", "mist", "light precipitation", "heavy precipitation")))
+```
 
 5.  Calculate raw temperature, feeling temperature, humidity, and windspeed as their values given in the dataset multiplied by the maximum raw values stated in the codebook for each variable.
     Instead of writing over the existing variables, create new ones with concise but informative names.
+```{r calculations, eval = TRUE}
+max_temp_raw <- 0.861667
+max_atemp_raw <- 0.840896
+max_humidity <- 0.972500
+max_windspeed <- 0.507463
+bikeshare_day <- bikeshare_day %>%
+  mutate(
+    temp_celsius = temp * max_temp_raw,        
+    feel_temp_celsius = atemp * max_atemp_raw,  
+    humidity_perc = hum * max_humidity,    
+    windspeed_kph = windspeed * max_windspeed
+  )
+```
 
 6.  Check that the sum of `casual` and `registered` adds up to `cnt` for each record.
     **Hint:** One way of doing this is to create a new column that takes on the value `TRUE` if they add up and `FALSE` if not, and then checking if all values in that column are `TRUE`s.
     But this is only one way, you might come up with another.
+    
+```{r cnt, eval = TRUE}
+bikeshare_day <- bikeshare_day %>%
+  mutate(sum_count = (casual + registered) == cnt ) 
+all_sums_match <- all(bikeshare_day$sum_count)
+
+```
 
 Knit, *commit, and push your changes to GitHub with an appropriate commit message. Make sure to commit and push all changed files so that your Git pane is cleared up afterwards.*
 
@@ -113,7 +160,34 @@ dcbikeshare %>%
   theme_minimal()
 ```
 
+```{r fig.fullwidth = TRUE, echo=FALSE, eval=TRUE}
+bikeshare_day %>%
+  mutate(atemp_raw = atemp * 50) %>%
+  ggplot(mapping = aes(x = dteday, y = cnt, color = windspeed_kph)) +
+    geom_point(alpha = 0.7) +
+    labs(
+      title = "Bike rentals in DC, 2011 and 2012",
+      subtitle = "Higher windspeeds associated with fewer bike rentals",
+      x = "Date",
+      y = "Bike rentals",
+      color = "Windspeed (KPH)"
+    ) +
+  theme_minimal()
+```
+
 8.  Create a visualization displaying the relationship between bike rentals and season. Interpret the plot in context of the data.
+
+```{r season-rentals, eval = TRUE}
+bikeshare_day %>%
+  ggplot(aes(x = season, fill = season)) +
+  geom_bar() +
+  labs(
+    title = "Rentals based on Season",
+    x = "Season",
+    y = "Frequency"
+  )
+```
+`A larger amount of bikes are rented in the fall than any others. Spring has the second most, then summer, and finally, winter with the least number of rentals.`
 
 Knit, *commit, and push your changes to GitHub with an appropriate commit message. Make sure to commit and push all changed files so that your Git pane is cleared up afterwards.*
 
@@ -122,26 +196,86 @@ Knit, *commit, and push your changes to GitHub with an appropriate commit messag
 9.  Fit a linear model predicting total daily bike rentals from daily temperature.
     Write the linear model, interpret the slope and the intercept in context of the data, and determine and interpret the $R^2$.
 
+```{r daily-rentals, eval = TRUE}
+temp_daily_rentals <- linear_reg() %>%
+  set_engine("lm") %>%
+  fit(cnt ~ temp, data = bikeshare_day)
+tidy(temp_daily_rentals)
+
+glimpse(temp_daily_rentals)
+
+
+glance(temp_daily_rentals)$r.squared
+```
+`Count = 1214.642 + 6640.710*temp. As the temperature increases by one, the number of bike rentals increases by 6640.710 rentals, on average. When the temperature is 0, there are expected to be 1214.642 bike rentals on average.`
+`The $r.squared number for this is .3937, showing that there is a decent amount of variability in the number of bikes rented per day.`
+
 10. Fit another linear model predicting total daily bike rentals from daily feeling temperature.
     Write the linear model, interpret the slope and the intercept in context of the data, and determine and interpret the $R^2$.
     Is temperature or feeling temperature a better predictor of bike rentals?
     Explain your reasoning.
 
+```{r daily-rentals-temp, eval = TRUE}
+feel_temp_daily_rentals <- linear_reg() %>%
+  set_engine("lm") %>%
+  fit(cnt ~ atemp, data = bikeshare_day) 
+tidy(feel_temp_daily_rentals)
+glimpse(feel_temp_daily_rentals)
+
+
+glance(feel_temp_daily_rentals)$r.squared
+```
+`Count = 945.824 + 7501.834*atemp. As the temperature increases by one, the number of bike rentals increases by 7501.834 rentals, on average. When the temperature is 0, there are expected to be 945.824 bike rentals on average.`
+`The $r.squared number for this is .3982, showing that there is a good amount of variability in the number of bikes rented per day. The feeling temperature is a better measure because it has a higher $r.squared value, meaning it is closer to a perfect fit (1)`
+
+
 11. Fit a model predicting total daily bike rentals from season, year, whether the day is holiday or not, whether the day is a workingday or not, the weather category, temperature, feeling temperature, humidity, and windspeed, as well as the interaction between feeling temperature and holiday.
     Record adjusted $R^2$ of the model.
+```{r total, eval = TRUE}
+model <- lm(cnt ~ season + holiday + workingday + weathersit + temp + atemp + hum + windspeed + atemp:holiday, data = bikeshare_day)
+summary(model)
+
+#total_rentals <- linear_reg() %>%
+  #set_engine("lm")%>%
+  #fit(count ~ (season + year + holiday + workingday + weathersit + temp + atemp + hum + windspeed), data = bikeshare_day)
+#tidy(total_rentals)
+#glimpse(total_rentals)
+
+#glance(total_rentals)$adj.r.squared
+```
+`Adjusted R squared is 0.5536.`
 
 12. Write the linear models for holidays and non-holidays.
     Is the slope of temperature the same or different for these two models?
     How about the slope for feeling temperature?
     Why or why not?
+```{r holidays, eval = TRUE}
+holiday_rentals <- linear_reg() %>%
+  set_engine("lm") %>%
+  fit(temp ~ holiday, data = bikeshare_day)
+tidy(holiday_rentals)
+```
+`Temp = 0.4963 - 0.0313*holidayyes. If it is a holiday, on average, the temperature will be 0.0313 degrees fewer. For non-holidays, the average temperature is, on average, 0.4962.`
+`This is very different from the slope of the temperature. The slope for temperature was positive, while this one is negative.`
 
 13. Interpret the slopes of season and feeling temperature.
     If the slopes are different for holidays and non-holidays, make sure to interpret both.
     If the variable has multiple levels, make sure you interpret all of the slope coefficients associated with it.
+    
+```{r season-feel-temp, eval = TRUE}
+season_atemp_fit <- linear_reg() %>%
+  set_engine("lm") %>%
+  fit(atemp ~ season, data = bikeshare_day) 
+tidy(season_atemp_fit)
+```
+`The slope for summer is 0.2234, meaning that during the summer, there are expected to be, on average, 0.2234 more bike sales. In the winter, there is expected to be, on average, 0.1186 more bike sales. In the fall, there are expected to be 0.3590 more bike sales, on average. In the spring, there are expected to be 0.2969 bike sales.`
 
 14. Interpret the intercept.
     If the intercept is different for holidays and non-holidays, make sure to interpret both.
+    `The intercept is for spring. This is when all the other factors are zero. Since spring was coded in at zero, the value of the intercept tells us that in the spring, there are expected to be 0.2969 more sales.`
 
 15. According to this model, assuming everything else is the same, in which season does the model predict total daily bike rentals to be highest and which to be the lowest?
+
+`There are predicted to be the most sales in fall. Winter is expected to have the least amount of bike sales.`
 
 Knit, *commit, and push your changes to GitHub with an appropriate commit message. Make sure to commit and push all changed files so that your Git pane is cleared up afterwards and review the md document on GitHub to make sure you're happy with the final state of your work.*
